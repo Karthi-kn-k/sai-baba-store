@@ -51,6 +51,22 @@ import { adminNotifications } from "./utils/notifications";
 
 import prisma from "./db";
 
+// Keep /health independent of the database for server liveness checks.
+app.get("/health/ready", rateLimit({ windowMs: 60_000, max: 12 }), async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    // Check the same tables used by the storefront without returning any records.
+    await prisma.$transaction([
+      prisma.storeSettings.findUnique({ where: { id: "global_settings" }, select: { id: true } }),
+      prisma.product.findFirst({ select: { id: true } }),
+      prisma.order.findFirst({ select: { id: true } })
+    ]);
+    res.json({ status: "ready" });
+  } catch {
+    res.status(503).json({ status: "unavailable" });
+  }
+});
+
 // Serve dynamic merchant configs & store status from global DB
 app.get("/api/config", async (req: Request, res: Response) => {
   try {
