@@ -24,10 +24,15 @@ async function request(path: string, options: RequestInit = {}) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("Could not reach the store. Check your connection and try again.");
+    }
+    throw error;
+  }
 
   const isAuthEndpoint = path.startsWith("/auth/login") || path.startsWith("/auth/signup") || path.startsWith("/auth/send-otp") || path.startsWith("/auth/verify-otp") || path.startsWith("/auth/reset-password");
 
@@ -73,13 +78,27 @@ async function request(path: string, options: RequestInit = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path === "/auth/login") {
+      throw new Error("The email or mobile number and password don’t match. Check both and try again.");
+    }
+    if (response.status === 429) {
+      throw new Error("Too many requests. Please wait before trying again.");
+    }
+    if (response.status >= 500) {
+      throw new Error("The store server is temporarily unavailable. Please try again shortly.");
+    }
     const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.message || "Invalid email/phone or password.");
+    throw new Error(errData.message || `The store could not complete this request (HTTP ${response.status}).`);
   }
 
   // Handle empty JSON bodies
   const text = await response.text();
-  return text ? JSON.parse(text) : {};
+  if (!text && path !== "/auth/login") return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("The store returned an unexpected response. Please try again shortly.");
+  }
 }
 
 // 1. Auth API

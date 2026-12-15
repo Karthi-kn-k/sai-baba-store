@@ -32,6 +32,7 @@ export const Login: React.FC = () => {
   const [phoneError, setPhoneError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [identifierError, setIdentifierError] = useState("");
+  const [loginError, setLoginError] = useState("");
 
   const handleIdentifierChange = (val: string) => {
     setIdentifier(val);
@@ -97,6 +98,8 @@ export const Login: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    setLoginError("");
 
     if (authMode === "PASSWORD_LOGIN") {
       if (!identifier.trim() || !password) {
@@ -110,7 +113,7 @@ export const Login: React.FC = () => {
         await login({ email: identifier.trim(), password: encryptedPassword });
         showToast("Signed in successfully!", "success");
       } catch (err: any) {
-        showToast(err.message || "Invalid credentials.", "error");
+        setLoginError(err.message || "Sign-in failed. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -144,6 +147,7 @@ export const Login: React.FC = () => {
 
   const toggleAuthMode = (mode: typeof authMode) => {
     setAuthMode(mode);
+    setLoginError("");
     setPassword("");
     setShowPassword(false);
     setNameError(""); setEmailError(""); setPhoneError("");
@@ -193,7 +197,7 @@ export const Login: React.FC = () => {
               </button>
             ))}
           </div>
-          <form onSubmit={e => {
+          <form onInput={() => setLoginError("")} onSubmit={e => {
             setVisited(Object.fromEntries(fields.map(field => [field.id, true])));
             handleSubmit(e);
           }}>
@@ -225,6 +229,7 @@ export const Login: React.FC = () => {
                 </div>
               );
             })}
+            {loginError && <p className="mt-3 text-sm text-red-800" role="alert">{loginError}</p>}
             <button className="welcome-submit" disabled={loading}>
               {loading ? <><LoaderCircle className="animate-spin" size={19} /> {signup ? "Creating account…" : "Signing in…"}</>
                 : <>{signup ? "Create account" : "Sign in"} <ArrowRight size={19} /></>}
