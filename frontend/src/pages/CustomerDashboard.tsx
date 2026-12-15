@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { CartDrawer, Quantity, type Method } from "../components/CartDrawer";
+import { productPhoto } from "../utils/productPhoto";
 
 const pack = (name: string) => name.match(/\(([^)]+)\)/)?.[1] || "";
 
@@ -588,7 +589,7 @@ export const CustomerDashboard: React.FC = () => {
                     <div className="category-rail" ref={rail}>
                       {[{ categoryName: "", image: "" }, ...categoryWithThumbnails].map(({ categoryName, image }) => (
                         <button key={categoryName} aria-pressed={category === categoryName} onClick={() => setCategory(categoryName)}>
-                          <span>{image ? <img src={image} alt="" loading="lazy"/> : categoryName ? <ShoppingBag size={30}/> : <LayoutGrid size={30}/>}</span>
+                          <span>{image ? <img src={productPhoto(image)} alt="" loading="lazy"/> : categoryName ? <ShoppingBag size={30}/> : <LayoutGrid size={30}/>}</span>
                           {categoryName || "All items"}
                         </button>
                       ))}
@@ -597,7 +598,7 @@ export const CustomerDashboard: React.FC = () => {
                 )}
                 <section>
                   <div className="shop-row product-heading">
-                    <h2 aria-live="polite">{search.trim() ? "Search results" : category || "All products"} <small>({displayProductGroups.length})</small></h2>
+                    <h2 aria-live="polite">{search.trim() ? "Search results" : category || "All products"} <small>({filteredProducts.length})</small></h2>
                     <select aria-label="Sort products" value={sort} onChange={e => setSort(e.target.value)}>
                       <option value="default">Sort by</option>
                       <option value="asc">Price ↑</option>
@@ -619,7 +620,7 @@ export const CustomerDashboard: React.FC = () => {
                         return (
                           <article key={baseName}>
                             <div className="pack-image">
-                              {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" decoding="async"/> : <ShoppingBag size={42}/>}
+                              {p.imageUrl ? <img src={productPhoto(p.imageUrl)} alt={p.name} loading="lazy" decoding="async"/> : <ShoppingBag size={42}/>}
                               {p.stockQty > 0 && p.stockQty <= 5 && <span>Only {p.stockQty} left</span>}
                             </div>
                             <h3>{baseName}</h3>
@@ -631,6 +632,7 @@ export const CustomerDashboard: React.FC = () => {
                                 {variants.map(v => <option key={v.id} value={v.id}>{pack(v.name) || "Pack"} · ₹{v.price}{v.stockQty ? "" : " (sold out)"}</option>)}
                               </select>
                             ) : <small>{pack(p.name) || p.category?.split(",")[0]}</small>}
+                            {p.stockQty > 5 && <span className="text-[11px] font-medium text-green-800">{p.stockQty} left</span>}
                             <div className="product-action">
                               <strong>₹{p.price}</strong>
                               {p.stockQty <= 0 ? <small>Sold out</small> : qty ?

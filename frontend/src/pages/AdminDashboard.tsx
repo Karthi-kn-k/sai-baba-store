@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useToast } from "../context/ToastContext";
 import { productApi, orderApi, ledgerApi, adminApi, authApi } from "../api";
 import { compressImageToWebP } from "../utils/imageCompressor";
+import { productPhoto } from "../utils/productPhoto";
 import { playSound, startAdminAlarm, stopAdminAlarm, type SoundTone } from "../utils/sound";
 import { requestNotificationPermission, sendSystemNotification } from "../utils/notifications";
 import { 
@@ -1334,7 +1335,7 @@ export const AdminDashboard: React.FC = () => {
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0" style={{ background: "#fffbf5", border: "1.5px solid rgba(249,115,22,0.25)" }}>
                             {p.imageUrl ? (
-                              <img src={p.imageUrl} alt={p.name} loading="lazy" decoding="async" className="object-cover w-full h-full" />
+                              <img src={productPhoto(p.imageUrl)} alt={p.name} loading="lazy" decoding="async" className="object-cover w-full h-full" />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center">
                                 <Package className="w-5 h-5" style={{ color: "#f97316" }} />
@@ -1518,7 +1519,7 @@ export const AdminDashboard: React.FC = () => {
                 {/* Preview Box */}
                 {productImage && (
                   <div className="relative w-full aspect-video bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-800 rounded-xl overflow-hidden flex items-center justify-center">
-                    <img src={productImage} alt="Preview" className="object-contain w-full h-full" />
+                    <img src={productPhoto(productImage)} alt="Preview" className="object-contain w-full h-full" />
                   </div>
                 )}
 

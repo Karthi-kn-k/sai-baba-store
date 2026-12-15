@@ -99,7 +99,7 @@ export const Login: React.FC = () => {
     e.preventDefault();
 
     if (authMode === "PASSWORD_LOGIN") {
-      if (identifierError || !identifier.trim() || !password) {
+      if (!identifier.trim() || !password) {
         showToast("Check your email or mobile number and password.", "warning");
         return;
       }
@@ -227,8 +227,9 @@ export const Login: React.FC = () => {
             })}
             <button className="welcome-submit" disabled={loading}>
               {loading ? <><LoaderCircle className="animate-spin" size={19} /> {signup ? "Creating account…" : "Signing in…"}</>
-                : <>{signup ? "Create account" : "Sign in to shop"} <ArrowRight size={19} /></>}
+                : <>{signup ? "Create account" : "Sign in"} <ArrowRight size={19} /></>}
             </button>
+            {!signup && <p className="mt-3 text-center text-xs text-stone-600">Customers and admins use the same sign-in.</p>}
           </form>
           <div className="welcome-motto">Shraddha <span>✦</span> Saburi</div>
         </section>

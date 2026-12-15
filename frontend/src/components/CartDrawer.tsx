@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Minus, Plus, ShoppingBag, ShoppingCart, Store, Trash2, X } from "lucide-react";
 import { useCart } from "../context/CartContext";
+import { productPhoto } from "../utils/productPhoto";
 import { useShop } from "../context/ShopContext";
 import { useAuth } from "../context/AuthContext";
 
@@ -56,7 +57,7 @@ export function CartDrawer({ close, submit, busy, invalid }: Props) {
               <div className="pickup-note"><Store size={18}/> Pick up at Sai Baba Store</div>
               {cart.map(item => (
                 <div key={item.id} className="basket-item">
-                  {item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag />}
+                  {item.imageUrl ? <img src={productPhoto(item.imageUrl)} alt="" /> : <ShoppingBag />}
                   <div><strong>{item.name}</strong><small>₹{item.price} each</small>
                     {item.stockQty > 0 ? <Quantity id={item.id} name={item.name} quantity={item.quantity} max={item.stockQty}/> : <small>Out of stock</small>}
                     {item.stockQty > 0 && item.quantity > item.stockQty && <small>Only {item.stockQty} available</small>}

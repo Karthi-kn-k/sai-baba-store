@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "preview:store": "tsc -b && vite build --mode store && vite preview --mode store --host 127.0.0.1 --port 5196 --strictPort"
   },
   "dependencies": {
     "react": "^19.2.7",
