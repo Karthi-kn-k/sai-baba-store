@@ -37,7 +37,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       
       {/* Toast Render Area */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full">
+      <div aria-live="polite" className="fixed top-3 right-3 md:top-auto md:bottom-5 md:right-5 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-1.5rem)]">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -59,6 +59,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <span className="text-sm font-medium">{t.message}</span>
             </div>
             <button
+              aria-label="Dismiss message"
               onClick={() => removeToast(t.id)}
               className="text-slate-400 hover:text-slate-600 transition-colors p-0.5"
             >

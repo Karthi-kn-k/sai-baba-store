@@ -16,6 +16,7 @@ interface CartContextType {
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
+  syncCatalog: (products: Pick<CartItem, "id" | "price" | "stockQty">[]) => void;
   cartTotal: number;
   cartCount: number;
 }
@@ -25,24 +26,30 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const storageKey = user?.id ? `cart_user_${user.id}` : "cart_guest";
+  return <UserCart key={storageKey} storageKey={storageKey}>{children}</UserCart>;
+};
 
+function UserCart({ storageKey, children }: { storageKey: string; children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(() => {
-    const localData = localStorage.getItem(storageKey);
-    return localData ? JSON.parse(localData) : [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch { return []; }
   });
-
-  // Whenever logged-in user changes (e.g. login, logout, account switch), restore that user's cart
-  useEffect(() => {
-    const localData = localStorage.getItem(storageKey);
-    setCart(localData ? JSON.parse(localData) : []);
-  }, [user?.id, storageKey]);
 
   // Persist cart changes under user-specific storage key
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(cart));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(cart));
+    } catch {
+      // Large inline photos can exceed browser storage. Keep the cart usable in memory.
+      try { localStorage.setItem(storageKey, JSON.stringify(cart.map(item => ({ ...item, imageUrl: null })))); }
+      catch { /* Storage disabled */ }
+    }
   }, [cart, storageKey]);
 
   const addToCart = (product: any, qty: number = 1) => {
+    if (product.stockQty <= 0) return;
     const safeQty = Math.max(1, Math.min(qty, product.stockQty));
     setCart((prevCart) => {
       const existing = prevCart.find((item) => item.id === product.id);
@@ -66,6 +73,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  const syncCatalog: CartContextType["syncCatalog"] = products => {
+    const byId = new Map(products.map(p => [p.id, p]));
+    setCart(previous => {
+      let changed = false;
+      const next = previous.map(item => {
+        const latest = byId.get(item.id);
+        const stockQty = latest?.stockQty ?? 0;
+        const price = latest?.price ?? item.price;
+        if (item.price === price && item.stockQty === stockQty) return item;
+        changed = true;
+        return { ...item, stockQty, price };
+      });
+      return changed ? next : previous;
+    });
+  };
+
   const removeFromCart = (productId: string) => {
     setCart((prevCart) => prevCart.filter((item) => item.id !== productId));
   };
@@ -77,14 +100,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setCart((prevCart) =>
       prevCart.map((item) =>
-        item.id === productId ? { ...item, quantity: Math.min(quantity, item.stockQty) } : item
+        item.id === productId && item.stockQty > 0 ? { ...item, quantity: Math.min(quantity, item.stockQty) } : item
       )
     );
   };
 
   const clearCart = () => {
     setCart([]);
-    localStorage.removeItem(storageKey);
   };
 
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -98,6 +120,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeFromCart,
         updateQuantity,
         clearCart,
+        syncCatalog,
         cartTotal,
         cartCount
       }}

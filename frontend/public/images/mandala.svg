@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-250 -250 500 500" fill="none" stroke="#d99b43" stroke-width="1">
+  <defs>
+    <g id="petals">
+      <path d="M0-35Q-31-90 0-144Q31-90 0-35ZM0-78Q-12-104 0-127Q12-104 0-78ZM0-150Q-52-202 0-242Q52-202 0-150ZM0-164Q-34-202 0-231Q34-202 0-164ZM0-183Q-14-196 0-210Q14-196 0-183Z"/>
+      <circle cy="-155" r="3"/><circle cy="-220" r="2"/>
+    </g>
+    <g id="quarter"><use href="#petals" transform="rotate(0)"/><use href="#petals" transform="rotate(15)"/><use href="#petals" transform="rotate(30)"/><use href="#petals" transform="rotate(45)"/><use href="#petals" transform="rotate(60)"/><use href="#petals" transform="rotate(75)"/></g>
+  </defs>
+  <use href="#quarter" transform="rotate(0)"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+  <circle r="145"/><circle r="150"/><circle r="138" stroke-dasharray="1 6" stroke-width="3"/>
+  <circle r="246" stroke-dasharray="2 6" stroke-width="2"/>
+</svg>

@@ -10,11 +10,12 @@ import { LogOut, ShoppingCart, Power, User, X, Mail, Phone, ShieldCheck, Camera,
 
 interface NavbarProps {
   onCartToggle?: () => void;
+  children?: React.ReactNode;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ onCartToggle }) => {
+export const Navbar: React.FC<NavbarProps> = ({ onCartToggle, children }) => {
   const { user, logout, updateUser } = useAuth();
-  const { cartCount } = useCart();
+  const { cartCount, cartTotal } = useCart();
   const { isShopOpen, toggleShopOpen } = useShop();
   const { showToast } = useToast();
   const [profileOpen, setProfileOpen] = useState(false);
@@ -153,6 +154,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onCartToggle }) => {
 
   return (
     <>
+      {user.role === "CUSTOMER" ? (
+        <nav className="store-header" aria-label="Store">
+          <div className="store-width">
+            <div className="shop-brand">
+              <img src="/images/lotus.svg" alt="" />
+              <span>Sai Baba Store<small>{isShopOpen ? "Open for pickup" : "Store closed"}</small></span>
+            </div>
+            {children}
+            <button className="shop-profile" onClick={() => setProfileOpen(true)} aria-label="View profile">
+              {user.avatarUrl ? <img alt="" src={user.avatarUrl} /> : <User size={20} />}
+              <span>{user.name.split(" ")[0]}</span>
+            </button>
+            <button onClick={logout} className="shop-logout" title="Sign out" aria-label="Sign out"><LogOut size={19} /></button>
+            <button className="shop-cart" onClick={onCartToggle}>
+              <ShoppingCart size={21} />
+              <span>{cartCount ? <>{cartCount} {cartCount === 1 ? "item" : "items"}<strong>₹{+cartTotal.toFixed(2)}</strong></> : "My cart"}</span>
+            </button>
+          </div>
+        </nav>
+      ) : (
       <nav
         className="sticky top-0 z-50"
         style={{
@@ -248,29 +269,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onCartToggle }) => {
                 </span>
               </button>
 
-              {/* Cart Icon — customers only */}
-              {user.role === "CUSTOMER" && onCartToggle && (
-                <button
-                  onClick={onCartToggle}
-                  className="relative p-2 rounded-xl transition-all cursor-pointer"
-                  style={{
-                    background: "rgba(253,230,138,0.12)",
-                    color: "#fde68a",
-                  }}
-                  title="View Cart"
-                >
-                  <ShoppingCart className="w-5 h-5" />
-                  {cartCount > 0 && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center text-[10px] font-bold text-white rounded-full px-1"
-                      style={{ background: "#f97316" }}
-                    >
-                      {cartCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
               {/* Logout */}
               <button
                 onClick={logout}
@@ -289,6 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onCartToggle }) => {
           </div>
         </div>
       </nav>
+      )}
 
       {/* Profile Details Modal Overlay */}
       {profileOpen && (

@@ -42,19 +42,12 @@ const AppContent: React.FC = () => {
     return <Login />;
   }
 
-  // Dashboard routing
+  if (user.role !== "ADMIN") return <CustomerDashboard />;
+
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20">
-      <Navbar onCartToggle={() => {
-        // Dispatch toggle cart drawer event if on customer dashboard
-        window.dispatchEvent(new Event("toggle-cart-drawer"));
-      }} />
-      
-      {user.role === "ADMIN" ? (
-        <AdminDashboard />
-      ) : (
-        <CustomerDashboard />
-      )}
+      <Navbar />
+      <AdminDashboard />
     </div>
   );
 };

@@ -4,7 +4,7 @@ import { useToast } from "../context/ToastContext";
 import { authApi } from "../api";
 import { encryptPassword } from "../utils/crypto";
 import { 
-  Mail, Lock, User, Phone, LogIn, UserPlus, 
+  Mail, Lock, User, Phone, ArrowRight, LoaderCircle,
   Eye, EyeOff 
 } from "lucide-react";
 
@@ -99,8 +99,8 @@ export const Login: React.FC = () => {
     e.preventDefault();
 
     if (authMode === "PASSWORD_LOGIN") {
-      if (!identifier.trim() || !password) {
-        showToast("Email/Phone and password are required.", "warning");
+      if (identifierError || !identifier.trim() || !password) {
+        showToast("Check your email or mobile number and password.", "warning");
         return;
       }
 
@@ -144,237 +144,95 @@ export const Login: React.FC = () => {
 
   const toggleAuthMode = (mode: typeof authMode) => {
     setAuthMode(mode);
+    setPassword("");
     setShowPassword(false);
     setNameError(""); setEmailError(""); setPhoneError("");
     setPasswordError(""); setIdentifierError("");
   };
 
+  const signup = authMode === "SIGNUP";
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [visited, setVisited] = useState<Record<string, boolean>>({});
+  const fields = signup ? [
+    { id: "name", label: "Full name", placeholder: "Your name", icon: User, value: name, change: handleNameChange, error: nameError, type: "text", auto: "name" },
+    { id: "email", label: "Email address", placeholder: "you@example.com", icon: Mail, value: email, change: handleEmailChange, error: emailError, type: "email", auto: "email" },
+    { id: "phone", label: "Mobile number", placeholder: "10-digit mobile number", icon: Phone, value: phone, change: handlePhoneChange, error: phoneError, type: "tel", auto: "tel-national" }
+  ] : [
+    { id: "login", label: "Email or mobile number", placeholder: "Enter email or mobile number", icon: User, value: identifier, change: handleIdentifierChange, error: identifierError, type: "text", auto: "username" }
+  ];
+  fields.push({
+    id: "password", label: "Password", placeholder: signup ? "Create a password" : "Enter your password",
+    icon: Lock, value: password, change: handlePasswordChange, error: passwordError,
+    type: showPassword ? "text" : "password", auto: signup ? "new-password" : "current-password"
+  });
+
   return (
-    <div
-      className="min-h-dvh flex items-center justify-center p-4 relative overflow-hidden"
-      style={{
-        background: "linear-gradient(145deg, #fffbf5 0%, #fef3e2 50%, #fde8c8 100%)",
-      }}
-    >
-      <div className="absolute top-0 left-0 w-80 h-80 rounded-full blur-3xl opacity-30" style={{ background: "radial-gradient(circle, #f97316, transparent)" }}></div>
-      <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full blur-3xl opacity-20" style={{ background: "radial-gradient(circle, #7f1d1d, transparent)" }}></div>
-
-      <div
-        className="max-w-md w-full rounded-2xl shadow-2xl overflow-hidden z-10"
-        style={{ background: "white", border: "1.5px solid rgba(249,115,22,0.2)" }}
-      >
-        <div
-          className="text-white p-6 text-center relative overflow-hidden"
-          style={{ background: "linear-gradient(135deg, #7f1d1d 0%, #991b1b 50%, #7c2d12 100%)" }}
-        >
-          <span
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-8xl opacity-10 pointer-events-none select-none"
-            style={{ fontFamily: "'Tiro Devanagari Hindi', serif", color: "#fde68a" }}
-          >ॐ</span>
-          <div
-            className="inline-flex p-3 rounded-2xl mb-3"
-            style={{ background: "rgba(253,230,138,0.15)", border: "1.5px solid rgba(253,230,138,0.3)" }}
-          >
-            <span style={{ fontFamily: "'Tiro Devanagari Hindi', serif", color: "#fde68a", fontSize: "28px", lineHeight: 1 }}>ॐ</span>
-          </div>
-          <h1 className="text-xl font-bold tracking-tight m-0" style={{ color: "#fde68a" }}>Sai Baba Store</h1>
-          <p className="text-xs mt-1" style={{ color: "rgba(253,230,138,0.65)" }}>Grocery running ledgers &amp; secure accounts</p>
+    <main className="welcome">
+      <div className="welcome-panel">
+        <div className="welcome-art">
+          <img src="/images/sai-welcome.webp" alt="Shirdi Sai Baba raising his hand in blessing" fetchPriority="high" />
         </div>
-
-        <div className="p-5 sm:p-6">
-          <div className="flex p-1 rounded-xl mb-5" style={{ background: "rgba(249,115,22,0.08)" }}>
-            <button
-              type="button"
-              className="flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer"
-              style={authMode !== "SIGNUP"
-                ? { background: "white", color: "#7f1d1d", boxShadow: "0 2px 8px rgba(249,115,22,0.15)" }
-                : { background: "transparent", color: "#a16207" }
-              }
-              onClick={() => toggleAuthMode("PASSWORD_LOGIN")}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className="flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer"
-              style={authMode === "SIGNUP"
-                ? { background: "white", color: "#7f1d1d", boxShadow: "0 2px 8px rgba(249,115,22,0.15)" }
-                : { background: "transparent", color: "#a16207" }
-              }
-              onClick={() => toggleAuthMode("SIGNUP")}
-            >
-              Create Account
-            </button>
+        <section className="welcome-content" aria-labelledby="store-name">
+          <div className="welcome-brand">
+            <div className="flower-rule"><img src="/images/lotus.svg" alt="" /></div>
+            <h1 id="store-name">Sai Baba Store</h1>
+            <p>Your neighbourhood grocery store</p>
           </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* ── SIGNUP FORM ── */}
-            {authMode === "SIGNUP" && (
-              <>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Full Name</label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => handleNameChange(e.target.value)}
-                      className={`w-full bg-white dark:bg-slate-800 border rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 dark:text-white ${
-                        nameError
-                          ? "border-rose-300 dark:border-rose-900/50 focus:ring-rose-500"
-                          : "border-slate-200 dark:border-slate-700 focus:ring-slate-900 dark:focus:ring-emerald-500"
-                      }`}
-                      placeholder="e.g. Ramesh Kumar"
-                      required
-                    />
+          <div className="welcome-tabs">
+            {(["PASSWORD_LOGIN", "SIGNUP"] as const).map(mode => (
+              <button type="button" key={mode} disabled={loading} aria-pressed={mode === authMode}
+                onClick={() => {
+                  if (mode !== authMode) {
+                    toggleAuthMode(mode);
+                    setVisited({});
+                    setHelpOpen(false);
+                    if (mode === "PASSWORD_LOGIN") handleIdentifierChange(identifier);
+                  }
+                }}>
+                {mode === "SIGNUP" ? "Create account" : "Sign in"}
+              </button>
+            ))}
+          </div>
+          <form onSubmit={e => {
+            setVisited(Object.fromEntries(fields.map(field => [field.id, true])));
+            handleSubmit(e);
+          }}>
+            {fields.map(({ id, label, icon: Icon, value, change, error, type, placeholder, auto }) => {
+              const invalid = !!error && !!visited[id];
+              return (
+                <div className="welcome-field" key={id}>
+                  <div className="welcome-label">
+                    <label htmlFor={id}>{label}</label>
+                    {id === "password" && !signup && (
+                      <button type="button" aria-expanded={helpOpen} onClick={() => setHelpOpen(!helpOpen)}>Forgot password?</button>
+                    )}
                   </div>
-                  {nameError && <p className="text-[10px] text-rose-500 font-semibold mt-1">{nameError}</p>}
+                  <div className="welcome-input">
+                    <Icon size={18} aria-hidden="true" />
+                    <input id={id} name={id} type={type} placeholder={placeholder} autoComplete={auto} required
+                      value={value} aria-invalid={invalid} aria-describedby={invalid ? id + "-error" : undefined}
+                      onChange={e => change(e.target.value)} onBlur={() => setVisited(v => ({ ...v, [id]: true }))} />
+                    {id === "password" && (
+                      <button type="button" aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword(prev => !prev)}>
+                        {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                      </button>
+                    )}
+                  </div>
+                  {invalid && <p id={id + "-error"} role="alert">{error}</p>}
+                  {id === "password" && helpOpen && <p>Please contact the store owner to reset your password.</p>}
+                  {id === "password" && signup && !invalid && <p>Use 8+ characters with uppercase, lowercase, a number and a symbol (@$!%*?&amp;#).</p>}
                 </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Email Address</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => handleEmailChange(e.target.value)}
-                      className={`w-full bg-white dark:bg-slate-800 border rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 dark:text-white ${
-                        emailError
-                          ? "border-rose-300 dark:border-rose-900/50 focus:ring-rose-500"
-                          : "border-slate-200 dark:border-slate-700 focus:ring-slate-900 dark:focus:ring-emerald-500"
-                      }`}
-                      placeholder="ramesh@gmail.com"
-                      required
-                    />
-                  </div>
-                  {emailError && <p className="text-[10px] text-rose-500 font-semibold mt-1">{emailError}</p>}
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Indian Mobile Number</label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
-                      className={`w-full bg-white dark:bg-slate-800 border rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 dark:text-white ${
-                        phoneError
-                          ? "border-rose-300 dark:border-rose-900/50 focus:ring-rose-500"
-                          : "border-slate-200 dark:border-slate-700 focus:ring-slate-900 dark:focus:ring-emerald-500"
-                      }`}
-                      placeholder="e.g. 9876543210"
-                      required
-                    />
-                  </div>
-                  {phoneError && <p className="text-[10px] text-rose-500 font-semibold mt-1">{phoneError}</p>}
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Password</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      onChange={(e) => handlePasswordChange(e.target.value)}
-                      className={`w-full bg-white dark:bg-slate-800 border rounded-lg pl-10 pr-10 py-2 text-sm focus:outline-none focus:ring-2 dark:text-white ${
-                        passwordError
-                          ? "border-rose-300 dark:border-rose-900/50 focus:ring-rose-500"
-                          : "border-slate-200 dark:border-slate-700 focus:ring-slate-900 dark:focus:ring-emerald-500"
-                      }`}
-                      placeholder="••••••••"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(prev => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      title={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  {passwordError && <p className="text-[10px] text-rose-500 font-semibold mt-1">{passwordError}</p>}
-                </div>
-              </>
-            )}
-
-            {/* ── PASSWORD LOGIN FORM ── */}
-            {authMode === "PASSWORD_LOGIN" && (
-              <>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Email Address or Mobile Number</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => handleIdentifierChange(e.target.value)}
-                      className={`w-full bg-white dark:bg-slate-800 border rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 dark:text-white ${
-                        identifierError
-                          ? "border-rose-300 dark:border-rose-900/50 focus:ring-rose-500"
-                          : "border-slate-200 dark:border-slate-700 focus:ring-slate-900 dark:focus:ring-emerald-500"
-                      }`}
-                      placeholder="e.g. name@email.com or 9876543210"
-                      required
-                    />
-                  </div>
-                  {identifierError && <p className="text-[10px] text-rose-500 font-semibold mt-1">{identifierError}</p>}
-                </div>
-
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Password</label>
-                    <button
-                      type="button"
-                      onClick={() => showToast("Please contact store admin to reset your password.", "info")}
-                      className="text-[10px] text-orange-600 dark:text-orange-400 font-bold hover:underline bg-transparent border-0 cursor-pointer"
-                    >
-                      Forgot Password?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-10 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-emerald-500 dark:text-white"
-                      placeholder="••••••••"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(prev => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      title={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all mt-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ background: "linear-gradient(135deg, #f97316, #ea580c)", boxShadow: "0 4px 16px rgba(249,115,22,0.35)" }}
-            >
-              {loading ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : authMode === "SIGNUP" ? (
-                <><UserPlus className="w-4 h-4" /><span>Create Customer Account</span></>
-              ) : (
-                <><LogIn className="w-4 h-4" /><span>Sign In to Store</span></>
-              )}
+              );
+            })}
+            <button className="welcome-submit" disabled={loading}>
+              {loading ? <><LoaderCircle className="animate-spin" size={19} /> {signup ? "Creating account…" : "Signing in…"}</>
+                : <>{signup ? "Create account" : "Sign in to shop"} <ArrowRight size={19} /></>}
             </button>
           </form>
-        </div>
+          <div className="welcome-motto">Shraddha <span>✦</span> Saburi</div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };

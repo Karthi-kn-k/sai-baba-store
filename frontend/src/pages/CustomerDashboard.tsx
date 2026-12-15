@@ -8,10 +8,13 @@ import { playSound, type SoundTone } from "../utils/sound";
 import { requestNotificationPermission, sendSystemNotification } from "../utils/notifications";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  Search, ShoppingCart, Trash2, Plus, Minus, CreditCard,
-  ShoppingBag, X, IndianRupee, AlertCircle,
-  BookOpen, Package, History as LedgerIcon, Clock, Phone, Volume2, ArrowLeft
+  Search, ShoppingCart, Plus, CreditCard, ShoppingBag, X, LayoutGrid, ChevronLeft, ChevronRight,
+  BookOpen, Package, History as LedgerIcon, Clock, Phone, Volume2
 } from "lucide-react";
+import { Navbar } from "../components/Navbar";
+import { CartDrawer, Quantity, type Method } from "../components/CartDrawer";
+
+const pack = (name: string) => name.match(/\(([^)]+)\)/)?.[1] || "";
 
 /* ── Device detection hook ── */
 function useIsMobile() {
@@ -40,7 +43,7 @@ const SAI = {
 
 export const CustomerDashboard: React.FC = () => {
   const { user } = useAuth();
-  const { cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal } = useCart();
+  const { cart, addToCart, cartCount, syncCatalog, clearCart, cartTotal } = useCart();
   const { showToast } = useToast();
   const { isShopOpen } = useShop();
   const isMobile = useIsMobile();
@@ -72,7 +75,11 @@ export const CustomerDashboard: React.FC = () => {
   const [ledger, setLedger] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [sort, setSort] = useState("default");
+  const rail = React.useRef<HTMLDivElement>(null);
+  const clearSearch = () => { setCategory(""); setSearch(""); rail.current?.scrollTo(0, 0); };
 
   // Checkout
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
@@ -135,6 +142,9 @@ export const CustomerDashboard: React.FC = () => {
     try {
       const prodData = await productApi.list({ activeOnly: true });
       setProducts(prodData.products);
+      syncCatalog(prodData.products);
+      setLoadError(false);
+      setLoading(false);
       const ordData = await orderApi.list();
       if (ordData?.orders) {
         const currentlyPacked = new Set<string>(
@@ -176,7 +186,7 @@ export const CustomerDashboard: React.FC = () => {
         });
       }
     } catch (err: any) {
-      if (!isSilent) showToast(err.message || "Failed to load data.", "error");
+      if (!isSilent) { setLoadError(true); showToast(err.message || "Failed to load data.", "error"); }
     } finally {
       if (!isSilent) setLoading(false);
     }
@@ -188,12 +198,6 @@ export const CustomerDashboard: React.FC = () => {
     const interval = setInterval(() => loadData(true), 25000);
     return () => clearInterval(interval);
   }, [customerSoundTone]);
-  useEffect(() => {
-    const fn = () => setCartOpen(prev => !prev);
-    window.addEventListener("toggle-cart-drawer", fn);
-    return () => window.removeEventListener("toggle-cart-drawer", fn);
-  }, []);
-
   const RESTRICTED_TERMS = ["tobacco", "cigarette", "cigerette", "cigar", "beedi", "bidi", "gutkha", "gutka", "paan", "drug", "smoke", "liquor", "alcohol"];
 
   const isRestricted = (text: string) => {
@@ -222,27 +226,18 @@ export const CustomerDashboard: React.FC = () => {
 
   const categoryWithThumbnails = useMemo(() => {
     return categories.map(cat => {
-      const catProducts = products.filter(p => p.category && p.category.toLowerCase().includes(cat.toLowerCase()));
-      const images = catProducts.map(p => p.imageUrl).filter(Boolean).slice(0, 4);
-      return { categoryName: cat, images, itemCount: catProducts.length };
+      const match = products.find(p => p.imageUrl && p.category?.split(",").some((c: string) => c.trim() === cat));
+      return { categoryName: cat, image: match?.imageUrl };
     });
   }, [categories, products]);
-  
-  const filteredProducts = useMemo(() => {
-    let result = products.filter(p => {
-      const ms = p.name.toLowerCase().includes(search.toLowerCase());
-      const pCats = p.category ? p.category.split(",").map((c: string) => c.trim()) : [];
-      const mc = category ? pCats.includes(category) : true;
-      return ms && mc;
-    });
 
-    if (search.trim() !== "" && result.length === 0) {
-      const fallback = products.filter(p => {
-        const cat = p.category.toLowerCase();
-        return cat.includes("chocolate") || cat.includes("sweet");
-      });
-      result = fallback.length > 0 ? fallback : products;
-    }
+  const filteredProducts = useMemo(() => {
+    const terms = search.toLowerCase().trim().split(/\s+/);
+    const result = products.filter(p => {
+      const text = [p.name, p.category].join(" ").toLowerCase();
+      return terms.every(term => text.includes(term)) &&
+        (!category || p.category?.split(",").some((c: string) => c.trim() === category));
+    });
 
     // Force non-restricted products (Biscuits, Dairy, Grains) to top, and Cigarette/Tobacco to bottom
     return [...result].sort((a, b) => {
@@ -270,20 +265,20 @@ export const CustomerDashboard: React.FC = () => {
   const displayProductGroups = useMemo(() => {
     const groups: { baseName: string; variants: any[]; currentProduct: any }[] = [];
     groupedProductsMap.forEach((rawVariants, baseName) => {
-      // Deduplicate variants that have the exact same price
-      const priceMap = new Map<number, any>();
-      rawVariants.forEach(v => {
-        if (!priceMap.has(v.price) || v.stockQty > priceMap.get(v.price).stockQty) {
-          priceMap.set(v.price, v);
-        }
-      });
-      const variants = Array.from(priceMap.values()).sort((a, b) => a.price - b.price);
-      const selectedId = selectedVariants[baseName];
-      const currentProduct = variants.find(v => v.id === selectedId) || variants[0];
+      const variants = [...rawVariants].sort((a, b) => a.price - b.price);
+      const currentProduct = variants.find(v => v.id === selectedVariants[baseName]) || variants.find(v => v.stockQty > 0) || variants[0];
       groups.push({ baseName, variants, currentProduct });
     });
+    if (sort !== "default") {
+      groups.sort(({ currentProduct: a }, { currentProduct: b }) => {
+        const restricted = Number(isRestricted(a.name) || isRestricted(a.category)) - Number(isRestricted(b.name) || isRestricted(b.category));
+        if (restricted) return restricted;
+        if (sort === "stock") return Number(!a.stockQty) - Number(!b.stockQty);
+        return (a.price - b.price) * (sort === "asc" ? 1 : -1);
+      });
+    }
     return groups;
-  }, [groupedProductsMap, selectedVariants]);
+  }, [groupedProductsMap, selectedVariants, sort]);
 
   const monthsList = useMemo(() => {
     if (!ledger?.entries) return [];
@@ -379,8 +374,9 @@ export const CustomerDashboard: React.FC = () => {
     }
   };
 
-  const handleCheckout = async (method: "UPI" | "PICKUP" | "DEBT") => {
-    if (cart.length === 0) return;
+  const invalidCart = loading || cart.some(item => item.quantity > item.stockQty || !products.some(p => p.id === item.id));
+  const handleCheckout = async (method: Method) => {
+    if (!cart.length || checkoutSubmitting || !isShopOpen || invalidCart) return;
     setCheckoutSubmitting(true);
     try {
       const res = await orderApi.place({
@@ -390,13 +386,11 @@ export const CustomerDashboard: React.FC = () => {
       showToast(res.message || "Order placed successfully!", "success");
       clearCart();
       setCartOpen(false);
-      const ordData = await orderApi.list();
-      setOrders(ordData.orders);
-      const ledData = await ledgerApi.getLedger();
-      setLedger(ledData);
       if (method === "UPI") setPendingPaymentOrder(res.order);
-    } catch (err: any) {
-      showToast(err.message || "Checkout failed.", "error");
+      clearSearch();
+      setActiveTab("orders");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      void loadData(true);
     } finally {
       setCheckoutSubmitting(false);
     }
@@ -413,21 +407,32 @@ export const CustomerDashboard: React.FC = () => {
     }
   };
 
-  /* ── Status badge helper ── */
-  const statusBadge = (status: string) => {
-    const map: Record<string, string> = {
-      PLACED:    "background:#fef3c7;color:#92400e;border:1px solid #fde68a",
-      CONFIRMED: "background:#fef3c7;color:#d97706;border:1px solid #fcd34d",
-      PACKED:    "background:#fde68a;color:#92400e;border:1px solid #f59e0b",
-      FULFILLED: "background:#d1fae5;color:#065f46;border:1px solid #6ee7b7",
-      CANCELLED: "background:#fee2e2;color:#991b1b;border:1px solid #fca5a5",
-    };
-    return map[status] || "background:#f3f4f6;color:#374151";
-  };
+  const [canScroll, setCanScroll] = useState(false);
+  useEffect(() => {
+    const row = rail.current;
+    if (!row) return;
+    const observer = new ResizeObserver(() => setCanScroll(row.scrollWidth > row.clientWidth));
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [activeTab, categoryWithThumbnails, search, loading, isShopOpen]);
 
   /* ─────────────────────── RENDER ──────────────────────── */
   return (
-    <div style={{ color: SAI.text, minHeight: "100dvh", paddingBottom: isMobile ? "80px" : "0" }}>
+    <div className="storefront">
+      <Navbar onCartToggle={() => setCartOpen(true)}>
+        {isShopOpen && (
+          <div className="shop-search">
+            <Search size={20}/>
+            <input aria-label="Search the store" value={search} placeholder="Search groceries, brands and more"
+              onFocus={() => setActiveTab("catalog")} onChange={e => {
+                setActiveTab("catalog");
+                setSearch(e.target.value);
+                window.scrollTo({ top: 0, behavior: "instant" });
+              }} onKeyDown={e => { if (e.key === "Escape") clearSearch(); }}/>
+            {search && <button aria-label="Clear search" onClick={() => setSearch("")}><X size={18}/></button>}
+          </div>
+        )}
+      </Navbar>
 
       {/* ── STORE CLOSED BANNER NOTICE (ordering disabled) ── */}
       {!isShopOpen && (
@@ -456,26 +461,19 @@ export const CustomerDashboard: React.FC = () => {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-2">
-        {/* Sound Settings Header Button */}
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-900">
-            Welcome, {user?.name || "Valued Customer"}
-          </span>
-          <button
-            onClick={() => setShowCustomerSoundSettings(true)}
-            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer shadow-xs transition-all hover:scale-105 active:scale-95"
-            style={{ background: "#fffbf5", border: "1.5px solid rgba(249,115,22,0.3)", color: "#c2410c" }}
-            title="Configure Order Packed Ringtone"
-          >
-            <Volume2 className="w-4 h-4 text-orange-600" />
-            <span>Ringtone Sound</span> 🔔
-          </button>
+      <main className="store-width">
+        <div className="shop-greeting">
+          <img src="/images/sai-welcome.webp" alt=""/>
+          <div><h1>Sai Ram, {user?.name.split(" ")[0]}</h1><p>{isShopOpen ? "Order here and pick up in store." : "View your orders and account."}</p></div>
+          <nav aria-label="Customer shortcuts">
+            <button aria-pressed={activeTab === "catalog"} disabled={!isShopOpen} onClick={() => { clearSearch(); setActiveTab("catalog"); }}><ShoppingBag size={17}/> Shop</button>
+            <button aria-pressed={activeTab === "orders"} onClick={() => setActiveTab("orders")}><Package size={17}/> My orders</button>
+            {user?.hasAccountNotebook && <button onClick={() => setLedgerModalOpen(true)}><BookOpen size={17}/> Khata</button>}
+          </nav>
+          <button onClick={() => setShowCustomerSoundSettings(true)} title="Order notification sound" aria-label="Order notification sound"><Volume2 size={18}/></button>
         </div>
-
-        {/* Balance + cart row */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 mb-4">
-
+        {activeTab === "orders" && (
+          <div className="mb-5">
           {/* Account Balance Card */}
           {user?.hasAccountNotebook ? (
             <div
@@ -557,61 +555,8 @@ export const CustomerDashboard: React.FC = () => {
             </div>
           )}
 
-          {/* Cart Summary Card */}
-          <div className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style={{ background: "white", border: "2px solid rgba(249,115,22,0.2)", boxShadow: "0 2px 12px rgba(249,115,22,0.08)" }}>
-            <div>
-              <p className="text-[10px] uppercase font-bold tracking-widest" style={{ color: SAI.textMuted }}>Shopping Cart</p>
-              <p className="text-2xl font-extrabold mt-1" style={{ color: SAI.maroon }}>
-                {cart.reduce((s, i) => s + i.quantity, 0)} items
-              </p>
-              <p className="text-xs font-bold mt-0.5" style={{ color: SAI.saffron }}>
-                ₹{cartTotal.toFixed(2)} total
-              </p>
-            </div>
-            <button
-              onClick={() => setCartOpen(true)}
-              className="btn-primary w-full py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 mt-3 cursor-pointer"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              View Cart
-            </button>
           </div>
-        </div>
-
-        {/* ── DESKTOP TAB BAR (hidden on mobile — bottom nav used instead) ── */}
-        <div className="hidden sm:flex border-b mb-5" style={{ borderColor: "rgba(249,115,22,0.15)" }}>
-          {(["catalog", "orders"] as const).map(tab => {
-            const isDisabled = !isShopOpen && tab === "catalog";
-            return (
-              <button
-                key={tab}
-                disabled={isDisabled}
-                onClick={() => setActiveTab(tab)}
-                className={`py-3 px-6 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-                  isDisabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer"
-                }`}
-                style={{
-                  borderColor: activeTab === tab ? SAI.saffron : "transparent",
-                  color: activeTab === tab ? SAI.saffron : SAI.textMuted,
-                }}
-                title={isDisabled ? "Store is closed for ordering" : ""}
-              >
-                {tab === "catalog" ? <ShoppingBag className="w-4 h-4" /> : <Package className="w-4 h-4" />}
-                {tab === "catalog" ? "Browse Groceries (Closed)" : "My Orders"}
-              </button>
-            );
-          })}
-          {user?.hasAccountNotebook && (
-            <button
-              onClick={() => setLedgerModalOpen(true)}
-              className="py-3 px-6 font-bold text-sm border-b-2 border-transparent transition-all flex items-center gap-2 cursor-pointer"
-              style={{ color: SAI.textMuted }}
-            >
-              <BookOpen className="w-4 h-4" />
-              Account Note
-            </button>
-          )}
-        </div>
+        )}
 
         {/* ── LOADING ── */}
         {loading && products.length === 0 ? (
@@ -629,247 +574,76 @@ export const CustomerDashboard: React.FC = () => {
             {/* ══════════════════════════════════════════════
                 TAB 1 — PRODUCT CATALOG
             ══════════════════════════════════════════════ */}
-            {activeTab === "catalog" && (
-              <div className="space-y-4">
-
-                {/* ── Dedicated Sticky Category View Header (when category is selected) ── */}
-                {category ? (
-                  <div className="sticky top-[56px] sm:top-[64px] z-40 p-3 sm:p-4 rounded-2xl flex items-center justify-between gap-3 shadow-md bg-white backdrop-blur-md border border-amber-300 my-2 transition-all">
-                    <button
-                      onClick={() => setCategory("")}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 transition-all cursor-pointer shrink-0 shadow-2xs hover:scale-105 active:scale-95"
-                    >
-                      <ArrowLeft className="w-4 h-4 text-orange-600" />
-                      <span>Back to Categories</span>
-                    </button>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <h2 className="text-sm sm:text-base font-extrabold text-amber-950 capitalize truncate">
-                        {category}
-                      </h2>
-                      <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-orange-600 text-white shrink-0 shadow-2xs">
-                        {filteredProducts.length} Items
-                      </span>
+            {activeTab === "catalog" && isShopOpen && (
+              <>
+                {!search.trim() && (
+                  <section className="category-section">
+                    <div className="shop-row">
+                      <h2>Shop by category</h2>
+                      {canScroll && <div className="rail-buttons">
+                        <button aria-label="Previous categories" onClick={() => rail.current?.scrollBy({ left: -340, behavior: "smooth" })}><ChevronLeft size={17}/></button>
+                        <button aria-label="Next categories" onClick={() => rail.current?.scrollBy({ left: 340, behavior: "smooth" })}><ChevronRight size={17}/></button>
+                      </div>}
                     </div>
-                  </div>
-                ) : null}
-
-                {/* Search Bar */}
-                <div
-                  className="flex items-center gap-3 p-3 sm:p-4 rounded-2xl"
-                  style={{ background: "white", border: "1px solid rgba(249,115,22,0.15)", boxShadow: "0 2px 8px rgba(249,115,22,0.05)" }}
-                >
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none" style={{ color: SAI.saffron }} />
-                    <input
-                      type="text"
-                      value={search}
-                      onChange={e => setSearch(e.target.value)}
-                      className="saffron-input w-full text-sm font-semibold"
-                      style={{ paddingLeft: "2.5rem" }}
-                      placeholder={category ? `Search within ${category}…` : "Search groceries, snacks, biscuits…"}
-                    />
-                  </div>
-                </div>
-
-                {/* Categories Showcase Section (Shown on Main Store View when no category is selected) */}
-                {!search && !category && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-extrabold text-sm sm:text-base uppercase tracking-wider" style={{ color: SAI.maroon }}>
-                        Explore Categories
-                      </h3>
+                    <div className="category-rail" ref={rail}>
+                      {[{ categoryName: "", image: "" }, ...categoryWithThumbnails].map(({ categoryName, image }) => (
+                        <button key={categoryName} aria-pressed={category === categoryName} onClick={() => setCategory(categoryName)}>
+                          <span>{image ? <img src={image} alt="" loading="lazy"/> : categoryName ? <ShoppingBag size={30}/> : <LayoutGrid size={30}/>}</span>
+                          {categoryName || "All items"}
+                        </button>
+                      ))}
                     </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 sm:gap-3.5">
-                      {categoryWithThumbnails.map(({ categoryName, images, itemCount }, idx) => {
-                        const colors = [
-                          { bg: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)", border: "#fdba74", tagBg: "#f97316", text: "#9a3412" },
-                          { bg: "linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)", border: "#86efac", tagBg: "#16a34a", text: "#166534" },
-                          { bg: "linear-gradient(135deg, #fef2f2 0%, #ffe4e6 100%)", border: "#fca5a5", tagBg: "#e11d48", text: "#9f1239" },
-                          { bg: "linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)", border: "#7dd3fc", tagBg: "#0284c7", text: "#075985" },
-                          { bg: "linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)", border: "#d8b4fe", tagBg: "#9333ea", text: "#6b21a8" },
-                          { bg: "linear-gradient(135deg, #fffbebe 0%, #fef3c7 100%)", border: "#fcd34d", tagBg: "#d97706", text: "#92400e" },
-                        ];
-                        const cTheme = colors[idx % colors.length];
-
+                  </section>
+                )}
+                <section>
+                  <div className="shop-row product-heading">
+                    <h2 aria-live="polite">{search.trim() ? "Search results" : category || "All products"} <small>({displayProductGroups.length})</small></h2>
+                    <select aria-label="Sort products" value={sort} onChange={e => setSort(e.target.value)}>
+                      <option value="default">Sort by</option>
+                      <option value="asc">Price ↑</option>
+                      <option value="desc">Price ↓</option>
+                      <option value="stock">In stock first</option>
+                    </select>
+                  </div>
+                  {search.trim() && category && <button className="shop-filter" onClick={() => setCategory("")}>{category} <X size={15}/></button>}
+                  {displayProductGroups.length === 0 ? (
+                    <div className="shop-empty">
+                      <Search size={40}/>
+                      <h3>{loadError ? "We couldn’t load the store" : products.length ? "No matching products" : "No products available yet"}</h3>
+                      {products.length && !loadError ? <button onClick={clearSearch}>Show all products</button> : <button onClick={() => loadData()}>Try again</button>}
+                    </div>
+                  ) : (
+                    <div className="shelf">
+                      {displayProductGroups.map(({ baseName, variants, currentProduct: p }) => {
+                        const qty = cart.find(item => item.id === p.id)?.quantity || 0;
                         return (
-                          <div
-                            key={categoryName}
-                            onClick={() => setCategory(categoryName)}
-                            className="rounded-2xl p-2 sm:p-2.5 cursor-pointer transition-all duration-300 hover:scale-105 flex flex-col justify-between shadow-xs relative overflow-hidden group"
-                            style={{ background: cTheme.bg, border: `1.5px solid ${cTheme.border}` }}
-                          >
-                            {/* 4 Image Collage Grid */}
-                            <div className="grid grid-cols-2 gap-1 aspect-square rounded-xl overflow-hidden p-1 shadow-inner" style={{ background: "rgba(255,255,255,0.85)", backdropFilter: "blur(4px)" }}>
-                              {images.length > 0 ? (
-                                images.map((img, i) => (
-                                  <img key={i} src={img} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-lg group-hover:scale-105 transition-transform duration-300" />
-                                ))
-                              ) : (
-                                <div className="col-span-2 row-span-2 flex items-center justify-center">
-                                  <ShoppingBag className="w-6 h-6 opacity-40" style={{ color: cTheme.text }} />
-                                </div>
-                              )}
-                              {images.length > 0 && images.length < 4 && Array.from({ length: 4 - images.length }).map((_, i) => (
-                                <div key={i} className="w-full h-full rounded-lg" style={{ background: "rgba(0,0,0,0.03)" }} />
-                              ))}
+                          <article key={baseName}>
+                            <div className="pack-image">
+                              {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" decoding="async"/> : <ShoppingBag size={42}/>}
+                              {p.stockQty > 0 && p.stockQty <= 5 && <span>Only {p.stockQty} left</span>}
                             </div>
-
-                            {/* Category Label & Item Tag */}
-                            <div className="text-center mt-2 flex flex-col items-center">
-                              <p className="font-extrabold text-xs sm:text-sm line-clamp-1 capitalize drop-shadow-xs" style={{ color: cTheme.text }}>
-                                {categoryName}
-                              </p>
-                              <span
-                                className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full mt-1 inline-block text-white shadow-xs"
-                                style={{ background: cTheme.tagBg }}
-                              >
-                                {itemCount} Items
-                              </span>
+                            <h3>{baseName}</h3>
+                            {variants.length > 1 ? (
+                              <select aria-label={"Choose pack for " + baseName} value={p.id} onChange={e => {
+                                const id = e.target.value;
+                                setSelectedVariants(prev => ({ ...prev, [baseName]: id }));
+                              }}>
+                                {variants.map(v => <option key={v.id} value={v.id}>{pack(v.name) || "Pack"} · ₹{v.price}{v.stockQty ? "" : " (sold out)"}</option>)}
+                              </select>
+                            ) : <small>{pack(p.name) || p.category?.split(",")[0]}</small>}
+                            <div className="product-action">
+                              <strong>₹{p.price}</strong>
+                              {p.stockQty <= 0 ? <small>Sold out</small> : qty ?
+                                <Quantity id={p.id} name={p.name} quantity={qty} max={p.stockQty}/> :
+                                <button className="add-item" aria-label={"Add " + p.name} onClick={() => addToCart(p)}>ADD <Plus size={14}/></button>}
                             </div>
-                          </div>
+                          </article>
                         );
                       })}
                     </div>
-                  </div>
-                )}
-
-                {/* Product Grid (Grouped by Variant Base Name) */}
-                {displayProductGroups.length === 0 ? (
-                  <div
-                    className="text-center py-20 rounded-2xl"
-                    style={{ background: "white", border: "1px solid rgba(249,115,22,0.12)" }}
-                  >
-                    <AlertCircle className="w-10 h-10 mx-auto mb-3" style={{ color: "rgba(249,115,22,0.3)" }} />
-                    <p className="font-semibold text-sm" style={{ color: SAI.textMuted }}>No products found</p>
-                    <p className="text-xs mt-1" style={{ color: "rgba(161,98,7,0.6)" }}>Try changing search or category filter.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-                    {displayProductGroups.map(({ baseName, variants, currentProduct: p }) => {
-                      const cartItem = cart.find(item => item.id === p.id);
-                      const qtyInCart = cartItem ? cartItem.quantity : 0;
-
-                      return (
-                        <div key={baseName} className="product-card flex flex-col hover-lift animate-fade-in border rounded-2xl overflow-hidden shadow-xs">
-
-                          {/* Product Image */}
-                          <div className="relative aspect-square w-full overflow-hidden" style={{ background: SAI.cream }}>
-                            {p.imageUrl ? (
-                              <img
-                                src={p.imageUrl}
-                                alt={p.name}
-                                loading="lazy"
-                                decoding="async"
-                                className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center">
-                                <ShoppingBag className="w-10 h-10" style={{ color: "rgba(249,115,22,0.25)" }} />
-                              </div>
-                            )}
-                            {p.stockQty === 0 && (
-                              <div className="absolute inset-0 flex items-center justify-center" style={{ background: "rgba(255,251,245,0.85)" }}>
-                                <span className="text-xs font-bold px-3 py-1 rounded-full" style={{ background: SAI.maroon, color: "white" }}>
-                                  Out of Stock
-                                </span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Detail */}
-                          <div className="p-3 flex-1 flex flex-col justify-between" style={{ background: "white" }}>
-                            <div>
-                              <div className="flex flex-wrap gap-1 mb-1">
-                                {p.category.split(",").map((c: string, idx: number) => (
-                                  <span key={idx} className="text-[9.5px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md" style={{ background: "#fffbf5", color: SAI.saffron, border: "1px solid rgba(249,115,22,0.2)" }}>
-                                    {c.trim()}
-                                  </span>
-                                ))}
-                              </div>
-                              <h3 className="font-extrabold text-xs sm:text-sm mt-0.5 leading-snug line-clamp-2" style={{ color: SAI.maroon }}>
-                                {baseName}
-                              </h3>
-                            </div>
-
-                            <div className="mt-2.5">
-                              {/* Price Selector Chips (Variants, e.g., ₹5, ₹10, ₹20) */}
-                              {variants.length > 1 && (
-                                <div className="mb-2">
-                                  <span className="text-[10px] font-bold uppercase block mb-1" style={{ color: SAI.textMuted }}>Select Price Pack:</span>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {variants.map(v => (
-                                      <button
-                                        key={v.id}
-                                        onClick={() => setSelectedVariants(prev => ({ ...prev, [baseName]: v.id }))}
-                                        className="px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer"
-                                        style={p.id === v.id
-                                          ? { background: SAI.maroon, color: "#fde68a", border: `1.5px solid ${SAI.saffron}` }
-                                          : { background: "#fffbf5", color: SAI.text, border: "1px solid rgba(249,115,22,0.25)" }
-                                        }
-                                      >
-                                        ₹{v.price.toFixed(0)}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="flex items-center justify-between mb-2">
-                                <p className="text-base sm:text-lg font-extrabold" style={{ color: SAI.text }}>₹{p.price.toFixed(2)}</p>
-                                <span
-                                  className="text-[11px] font-extrabold"
-                                  style={{ color: p.stockQty < 10 ? "#b91c1c" : "#15803d" }}
-                                >
-                                  {p.stockQty} left
-                                </span>
-                              </div>
-
-                              {/* Swiggy-Style Add & Quantity Selector */}
-                              {p.stockQty > 0 && (
-                                <div className="mt-2">
-                                  {qtyInCart === 0 ? (
-                                    <button
-                                      onClick={() => addToCart(p, 1)}
-                                      className="btn-primary w-full py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all hover:scale-[1.02] active:scale-95"
-                                    >
-                                      <Plus className="w-4 h-4" />
-                                      <span>ADD</span>
-                                    </button>
-                                  ) : (
-                                    <div
-                                      className="flex items-center justify-between w-full rounded-xl p-1 font-extrabold text-xs shadow-xs"
-                                      style={{ background: "#fffbf5", border: "2px solid #ea580c" }}
-                                    >
-                                      <button
-                                        onClick={() => updateQuantity(p.id, qtyInCart - 1)}
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors hover:bg-orange-100 text-orange-950 font-bold"
-                                        title="Decrease Quantity"
-                                      >
-                                        <Minus className="w-4 h-4" />
-                                      </button>
-                                      <span className="text-sm font-extrabold text-amber-950 px-2">
-                                        {qtyInCart}
-                                      </span>
-                                      <button
-                                        onClick={() => updateQuantity(p.id, qtyInCart + 1)}
-                                        disabled={qtyInCart >= p.stockQty}
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors hover:bg-orange-100 text-orange-950 font-bold disabled:opacity-30 disabled:cursor-not-allowed"
-                                        title="Increase Quantity"
-                                      >
-                                        <Plus className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                  )}
+                </section>
+              </>
             )}
 
             {/* ══════════════════════════════════════════════
@@ -897,7 +671,7 @@ export const CustomerDashboard: React.FC = () => {
                             <span className="font-mono text-xs font-bold" style={{ color: SAI.maroon }}>#{o.id.slice(0, 8)}</span>
                             <span
                               className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                              style={{ cssText: statusBadge(o.status) } as any}
+                              data-order-status={o.status}
                             >
                               {o.status === "PACKED" ? "READY FOR PICKUP" : o.status}
                             </span>
@@ -954,7 +728,7 @@ export const CustomerDashboard: React.FC = () => {
                               <td className="py-4 px-5 text-xs font-semibold" style={{ color: SAI.saffronDp }}>{o.paymentMethod}</td>
                               <td className="py-4 px-5 font-extrabold" style={{ color: SAI.text }}>₹{o.totalAmount.toFixed(2)}</td>
                               <td className="py-4 px-5">
-                                <span className="text-[10px] font-bold px-2.5 py-1 rounded-full" style={{ cssText: statusBadge(o.status) } as any}>
+                                <span className="text-[10px] font-bold px-2.5 py-1 rounded-full" data-order-status={o.status}>
                                   {o.status === "PACKED" ? "READY FOR PICKUP" : o.status}
                                 </span>
                               </td>
@@ -983,16 +757,18 @@ export const CustomerDashboard: React.FC = () => {
             )}
           </>
         )}
-      </div>
+      </main>
 
-      {/* ╔══════════════════════════════════════╗
-          ║   MOBILE BOTTOM NAV                  ║
-          ╚══════════════════════════════════════╝ */}
+      {isShopOpen && cartCount > 0 && !cartOpen && activeTab === "catalog" && (
+        <button className="cart-strip" onClick={() => setCartOpen(true)}>
+          <span>{cartCount} {cartCount === 1 ? "item" : "items"} · ₹{+cartTotal.toFixed(2)}</span> View cart <ChevronRight size={18}/>
+        </button>
+      )}
       <div className="mobile-bottom-nav sm:hidden">
         <button
           disabled={!isShopOpen}
           className={activeTab === "catalog" && !cartOpen ? "active" : ""}
-          onClick={() => { setCartOpen(false); isShopOpen && setActiveTab("catalog"); }}
+          onClick={() => { setCartOpen(false); clearSearch(); setActiveTab("catalog"); window.scrollTo(0, 0); }}
           style={{ opacity: !isShopOpen ? 0.4 : 1 }}
         >
           <ShoppingBag className="w-5 h-5" />
@@ -1000,7 +776,7 @@ export const CustomerDashboard: React.FC = () => {
         </button>
         <button
           className={activeTab === "orders" && !cartOpen ? "active" : ""}
-          onClick={() => { setCartOpen(false); setActiveTab("orders"); }}
+          onClick={() => { setCartOpen(false); setActiveTab("orders"); window.scrollTo(0, 0); }}
         >
           <Package className="w-5 h-5" />
           Orders
@@ -1012,12 +788,12 @@ export const CustomerDashboard: React.FC = () => {
             style={{ position: "relative" }}
           >
             <ShoppingCart className="w-5 h-5" />
-            {cart.reduce((s, i) => s + i.quantity, 0) > 0 && (
+            {cartCount > 0 && (
               <span
                 className="absolute top-1 right-4 min-w-[16px] h-4 flex items-center justify-center text-[9px] font-bold text-white rounded-full px-1"
                 style={{ background: SAI.saffron }}
               >
-                {cart.reduce((s, i) => s + i.quantity, 0)}
+                {cartCount}
               </span>
             )}
             Cart
@@ -1031,141 +807,7 @@ export const CustomerDashboard: React.FC = () => {
         )}
       </div>
 
-      {/* ╔══════════════════════════════════════╗
-          ║   CART DRAWER                        ║
-          ╚══════════════════════════════════════╝ */}
-      {cartOpen && (
-        <div className="fixed inset-x-0 top-14 sm:top-16 bottom-16 sm:bottom-0 z-40 overflow-hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setCartOpen(false)} />
-          <div className="absolute inset-y-0 right-0 flex max-w-full">
-            <div
-              className="w-screen max-w-sm sm:max-w-md flex flex-col shadow-2xl"
-              style={{ background: "white" }}
-            >
-              {/* Header */}
-              <div
-                className="p-4 sm:p-5 flex items-center justify-between shrink-0"
-                style={{ borderBottom: "2px solid rgba(249,115,22,0.12)", background: SAI.cream }}
-              >
-                <div className="flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5" style={{ color: SAI.saffron }} />
-                  <h2 className="text-base font-bold" style={{ color: SAI.maroon }}>Your Basket</h2>
-                </div>
-                <button onClick={() => setCartOpen(false)} className="cursor-pointer p-1" style={{ color: SAI.textMuted }}>
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Items */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {cart.length === 0 ? (
-                  <div className="text-center py-20">
-                    <ShoppingCart className="w-16 h-16 mx-auto mb-4" style={{ color: "rgba(249,115,22,0.15)" }} />
-                    <p className="font-semibold" style={{ color: SAI.textMuted }}>Your basket is empty</p>
-                    <p className="text-xs mt-1" style={{ color: "rgba(161,98,7,0.5)" }}>Browse products and add them here!</p>
-                  </div>
-                ) : (
-                  cart.map(item => (
-                    <div
-                      key={item.id}
-                      className="flex gap-3 p-3 rounded-xl relative"
-                      style={{ background: SAI.cream, border: "1px solid rgba(249,115,22,0.12)" }}
-                    >
-                      <div
-                        className="w-14 h-14 rounded-lg overflow-hidden shrink-0"
-                        style={{ background: "white", border: "1px solid rgba(249,115,22,0.12)" }}
-                      >
-                        {item.imageUrl ? (
-                          <img src={item.imageUrl} alt={item.name} loading="lazy" decoding="async" className="object-cover w-full h-full" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <ShoppingBag className="w-5 h-5" style={{ color: "rgba(249,115,22,0.3)" }} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0 pr-6">
-                        <p className="text-sm font-bold truncate" style={{ color: SAI.maroon }}>{item.name}</p>
-                        <p className="text-sm font-extrabold mt-0.5" style={{ color: SAI.saffronDp }}>₹{item.price.toFixed(2)}</p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <button
-                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                            className="p-1 rounded cursor-pointer"
-                            style={{ background: "white", border: "1px solid rgba(249,115,22,0.2)", color: SAI.maroon }}
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="text-xs font-bold w-6 text-center" style={{ color: SAI.text }}>{item.quantity}</span>
-                          <button
-                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                            className="p-1 rounded cursor-pointer"
-                            style={{ background: "white", border: "1px solid rgba(249,115,22,0.2)", color: SAI.maroon }}
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => removeFromCart(item.id)}
-                        className="absolute right-3 top-3 cursor-pointer"
-                        style={{ color: "rgba(161,98,7,0.4)" }}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Checkout Footer */}
-              {cart.length > 0 && (
-                <div className="shrink-0 p-4 space-y-3" style={{ borderTop: "2px solid rgba(249,115,22,0.1)", background: SAI.cream }}>
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold text-sm" style={{ color: SAI.textMuted }}>Basket Total</span>
-                    <span className="text-2xl font-extrabold" style={{ color: SAI.maroon }}>₹{cartTotal.toFixed(2)}</span>
-                  </div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: SAI.textMuted }}>
-                    Choose Payment:
-                  </p>
-                  <div className={`grid gap-2 ${user?.hasAccountNotebook ? "grid-cols-3" : "grid-cols-2"}`}>
-                    <button
-                      onClick={() => handleCheckout("UPI")}
-                      disabled={checkoutSubmitting}
-                      className="btn-primary p-3 rounded-xl flex flex-col items-center gap-1.5 text-xs font-bold cursor-pointer"
-                    >
-                      <CreditCard className="w-5 h-5" />
-                      Pay UPI
-                    </button>
-                    <button
-                      onClick={() => handleCheckout("PICKUP")}
-                      disabled={checkoutSubmitting}
-                      className="btn-maroon p-3 rounded-xl flex flex-col items-center gap-1.5 text-xs font-bold cursor-pointer"
-                    >
-                      <ShoppingBag className="w-5 h-5" />
-                      Pay at Pickup
-                    </button>
-                    {user?.hasAccountNotebook && (
-                      <button
-                        onClick={() => handleCheckout("DEBT")}
-                        disabled={checkoutSubmitting}
-                        className="btn-gold p-3 rounded-xl flex flex-col items-center gap-1.5 text-xs font-bold cursor-pointer"
-                      >
-                        <IndianRupee className="w-5 h-5" />
-                        Add to Khata
-                      </button>
-                    )}
-                  </div>
-                  {checkoutSubmitting && (
-                    <div className="flex items-center justify-center gap-2 text-xs" style={{ color: SAI.textMuted }}>
-                      <span className="w-4 h-4 border-2 border-orange-400 border-t-transparent rounded-full animate-spin inline-block" />
-                      Placing order…
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {cartOpen && <CartDrawer close={() => setCartOpen(false)} submit={handleCheckout} busy={checkoutSubmitting} invalid={invalidCart}/>}
 
       {/* ╔══════════════════════════════════════╗
           ║   UPI PAYMENT MODAL                  ║

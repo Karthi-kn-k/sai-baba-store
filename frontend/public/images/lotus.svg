@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 72" fill="none">
+  <g fill="#e36b19">
+    <path d="M48 5C27 30 39 44 48 53C57 44 69 30 48 5Z"/>
+    <path id="petal" d="M16 17C18 43 31 55 45 57C35 46 32 37 33 28C28 23 21 19 16 17Z"/>
+    <use href="#petal" transform="translate(96) scale(-1 1)"/>
+  </g>
+  <g fill="#a62f13">
+    <path id="leaf" d="M2 37Q15 38 20 43Q31 57 44 60Q19 66 2 37Z"/>
+    <use href="#leaf" transform="translate(96) scale(-1 1)"/>
+    <path d="M27 65Q48 58 69 65Q48 72 27 65"/>
+  </g>
+  <circle cx="29" cy="12" r="2.4" fill="#db9626"/><circle cx="67" cy="12" r="2.4" fill="#db9626"/>
+</svg>

@@ -1,0 +1,85 @@
+.welcome {
+  --ink: #461e18;
+  --wine: #802519;
+  --copper: #b54210;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 5vh, 70px) 4vw;
+  background: radial-gradient(ellipse at 50% 10%, #fffaf1 15%, #fff3dc 83%, #ffebcc);
+  color: var(--ink);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.welcome::before, .welcome::after {
+  content: "";
+  position: absolute;
+  width: min(54vw, 800px);
+  aspect-ratio: 1;
+  background: url('/images/mandala.svg') center / contain no-repeat;
+  opacity: .23;
+  z-index: -1;
+}
+.welcome::before { top: -19vw; left: -22vw; }
+.welcome::after { bottom: -19vw; right: -22vw; }
+.welcome-panel {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  width: min(100%, 1060px);
+  min-height: clamp(600px, 76vh, 696px);
+  background: #fffefa;
+  border-radius: 30px;
+  overflow: hidden;
+  box-shadow: 0 22px 70px #7131001a, 0 3px 12px #7131000d, 0 0 0 1px #aa5b181f;
+}
+.welcome-art { position: relative; background: #f9bf65; }
+.welcome-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 37%; }
+.welcome-content { width: min(82%, 392px); margin: auto; padding: 36px 0; }
+.welcome-brand { text-align: center; }
+.flower-rule, .welcome-motto { display: flex; align-items: center; justify-content: center; gap: 13px; }
+.flower-rule img { width: 62px; }
+.flower-rule::before, .flower-rule::after, .welcome-motto::before, .welcome-motto::after {
+  content: ""; height: 1px; width: 68px; background: linear-gradient(90deg,transparent,#e3ab54);
+}
+.flower-rule::after, .welcome-motto::after { transform: scaleX(-1); }
+.welcome-brand h1 { font: 700 clamp(36px, 4vw, 50px)/1.15 Georgia,serif; color: var(--wine); letter-spacing: -1.8px; margin: 7px 0; }
+.welcome-brand p { font-size: 14px; color: #826356; }
+.welcome button, .storefront button { cursor: pointer; }
+.welcome button:disabled, .storefront button:disabled { cursor: not-allowed; opacity: .55; }
+.welcome button:focus-visible, .storefront button:focus-visible { outline: 3px solid #e99931; outline-offset: 3px; }
+.welcome-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 5px; margin: 32px 0 24px; background: #f7efe4; border-radius: 14px; }
+.welcome-tabs button { padding: 11px 0; border-radius: 10px; font-size: 14px; font-weight: 600; color: #805e4f; }
+.welcome-tabs button[aria-pressed=true] { background: white; color: var(--wine); box-shadow: 0 2px 6px #6f40121c; }
+.welcome-field + .welcome-field { margin-top: 19px; }
+.welcome-label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 7px; font-size: 13px; font-weight: 600; }
+.welcome-label button { color: var(--copper); font-size: 12px; }
+.welcome-label button:hover { text-decoration: underline; }
+.welcome-input { display: flex; align-items: center; border: 1px solid #dfd1c3; border-radius: 12px; padding-left: 15px; color: #987768; background: white; }
+.welcome-input input { min-width: 0; flex: 1; padding: 14px 12px; outline: none; color: var(--ink); font-size: 14px; }
+.welcome-input input::placeholder { color: #96877f; }
+.welcome-input:focus-within { border-color: #db6920; box-shadow: 0 0 0 3px #ee771019; }
+.welcome-input button { padding: 13px; }
+.welcome-field p { font-size: 12px; margin-top: 6px; color: #85604d; }
+.welcome-field p[role=alert] { color: #ac2014; }
+.welcome-submit {
+  width: 100%; margin-top: 25px; display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: linear-gradient(110deg,#ea650e,#d84408); color: white; font-size: 16px;
+  font-weight: 600; border-radius: 12px; padding: 15px; box-shadow: 0 6px 14px #da520c2b;
+}
+.welcome-submit:hover { filter: brightness(.94); }
+.welcome-motto { margin-top: 32px; color: #986027; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; font-weight: 600; gap: 10px; }
+.welcome-motto span { color: #dc821b; font-size: 15px; }
+@media (max-width: 760px) {
+  .welcome { padding: 0; background: #fffefa; align-items: start; }
+  .welcome-panel { display: block; width: 100%; border-radius: 0; box-shadow: none; }
+  .welcome-art { height: clamp(168px, 29svh, 290px); }
+  .welcome-art img { object-position: 50% 22%; }
+  .welcome-content { position: relative; width: 100%; padding: 24px max(6vw, (100vw - 412px) / 2) 28px; border-radius: 24px 24px 0 0; background: #fffefa; margin-top: -20px; }
+  .flower-rule { display: none; }
+  .welcome-brand h1 { margin: 0 0 4px; }
+  .welcome-brand p { font-size: 13px; }
+  .welcome-tabs { margin: 22px 0 18px; }
+  .welcome-input input { font-size: 16px; padding: 12px 10px; }
+  .welcome-motto { margin-top: 22px; }
+}
